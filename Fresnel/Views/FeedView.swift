@@ -4,16 +4,6 @@ struct FeedView: View {
     @Environment(StatusStore.self) private var store
     @Binding var selection: AppTab
 
-    private var subtitle: Text? {
-        if store.isRefreshing {
-            Text("Checking…")
-        } else if let last = store.lastRefresh {
-            Text("Updated \(last, format: .relative(presentation: .named))")
-        } else {
-            nil
-        }
-    }
-
     private static let dayFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateStyle = .long
@@ -41,7 +31,7 @@ struct FeedView: View {
         let groups = groupedByDate(incidents)
 
         NavigationStack {
-            let list = List {
+            List {
                 ForEach(groups) { group in
                     Section(Self.dayFormatter.string(from: group.day)) {
                         ForEach(group.incidents) { item in
@@ -61,15 +51,7 @@ struct FeedView: View {
             .refreshable { await store.refresh() }
             .overlay {
                 if store.favorites.isEmpty {
-                    ContentUnavailableView {
-                        Label("No Favorites", systemImage: "star")
-                    } description: {
-                        Text("Find the services you use in Browse and tap them to add them here.")
-                    } actions: {
-                        Button("Browse Services") { selection = .browse }
-                            .buttonStyle(.borderedProminent)
-                            .foregroundStyle(Color(.systemBackground))
-                    }
+                    NoFavoritesView(selection: $selection)
                 } else if incidents.isEmpty {
                     ContentUnavailableView {
                         Label("No Incidents", systemImage: "checkmark.circle")
@@ -78,12 +60,7 @@ struct FeedView: View {
                     }
                 }
             }
-
-            if !store.favorites.isEmpty, let subtitle {
-                list.navigationSubtitle(subtitle)
-            } else {
-                list
-            }
+            .navigationSubtitle(store.favorites.isEmpty ? Text(verbatim: "") : store.subtitle ?? Text(verbatim: ""))
         }
     }
 }

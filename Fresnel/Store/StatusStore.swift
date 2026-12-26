@@ -8,7 +8,6 @@ final class StatusStore {
     private(set) var archive = IncidentArchive()
     private(set) var failed: Set<String> = []
     private(set) var isRefreshing = false
-    private(set) var completed = 0
     private(set) var lastRefresh: Date?
     private(set) var favorites: Set<String>
 
@@ -73,7 +72,9 @@ final class StatusStore {
     }
 
     func refresh(_ service: Service) async {
-        store(try? await Fetcher.report(for: service), for: service.id)
+        let report = try? await Fetcher.report(for: service)
+        guard !Task.isCancelled else { return }
+        store(report, for: service.id)
         save()
     }
 
@@ -102,10 +103,19 @@ final class StatusStore {
     }
 
     func refresh() async {
-        guard !isRefreshing else { return }
+        await refresh(favoriteServices)
+    }
+
+    func refreshStaleFavorites() async {
+        await refresh(favoriteServices.filter { service in
+            guard let report = reports[service.id] else { return true }
+            return Date().timeIntervalSince(report.fetchedAt) >= 120
+        })
+    }
+
+    private func refresh(_ queue: [Service]) async {
+        guard !isRefreshing, !queue.isEmpty else { return }
         isRefreshing = true
-        completed = 0
-        let queue = favoriteServices
         await withTaskGroup(of: (String, Report?).self) { group in
             var iterator = queue.makeIterator()
             var running = 0
@@ -114,14 +124,14 @@ final class StatusStore {
                 running += 1
             }
             while let (id, report) = await group.next() {
-                completed += 1
+                guard !Task.isCancelled else { continue }
                 store(report, for: id)
                 if let service = iterator.next() {
                     group.addTask { (service.id, try? await Fetcher.report(for: service)) }
                 }
             }
         }
-        lastRefresh = Date()
+        if !Task.isCancelled { lastRefresh = Date() }
         isRefreshing = false
         save()
     }

@@ -5,6 +5,8 @@ enum AppTab: Hashable {
 }
 
 struct BoardView: View {
+    @Environment(StatusStore.self) private var store
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selection = AppTab.favorites
 
     var body: some View {
@@ -19,6 +21,10 @@ struct BoardView: View {
                 BrowseView()
             }
         }
+        .task(id: scenePhase == .background) {
+            guard scenePhase != .background else { return }
+            await store.refreshStaleFavorites()
+        }
     }
 }
 
@@ -30,7 +36,7 @@ private struct Board<Content: View>: View {
 
     var body: some View {
         NavigationStack {
-            let base = ScrollView {
+            ScrollView {
                 LazyVStack(alignment: .leading, spacing: 28) {
                     content
                 }
@@ -45,13 +51,7 @@ private struct Board<Content: View>: View {
                     MoreMenu()
                 }
             }
-            Group {
-                if let subtitle {
-                    base.navigationSubtitle(subtitle)
-                } else {
-                    base
-                }
-            }
+            .navigationSubtitle(subtitle ?? Text(verbatim: ""))
             .modifier(RefreshModifier(refresh: refresh))
         }
     }
@@ -69,23 +69,41 @@ private struct RefreshModifier: ViewModifier {
     }
 }
 
-struct FavoritesView: View {
-    @Environment(StatusStore.self) private var store
-    @Binding var selection: AppTab
-
-    private var subtitle: Text? {
-        if store.isRefreshing {
+extension StatusStore {
+    var subtitle: Text? {
+        if isRefreshing {
             Text("Checking…")
-        } else if let last = store.lastRefresh {
+        } else if let last = lastRefresh {
             Text("Updated \(last, format: .relative(presentation: .named))")
         } else {
             nil
         }
     }
+}
+
+struct NoFavoritesView: View {
+    @Binding var selection: AppTab
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("No Favorites", systemImage: "star")
+        } description: {
+            Text("Find the services you use in Browse and tap them to add them here.")
+        } actions: {
+            Button("Browse Services") { selection = .browse }
+                .buttonStyle(.borderedProminent)
+                .foregroundStyle(Color(.systemBackground))
+        }
+    }
+}
+
+struct FavoritesView: View {
+    @Environment(StatusStore.self) private var store
+    @Binding var selection: AppTab
 
     var body: some View {
         let favorites = store.favoriteServices
-        Board(title: "Favorites", subtitle: favorites.isEmpty ? nil : subtitle, refresh: { await store.refresh() }) {
+        Board(title: "Favorites", subtitle: favorites.isEmpty ? nil : store.subtitle, refresh: { await store.refresh() }) {
             if !favorites.isEmpty {
                 FavoritesSummary()
                 TileGrid(services: favorites, mode: .status)
@@ -93,15 +111,7 @@ struct FavoritesView: View {
         }
         .overlay {
             if favorites.isEmpty {
-                ContentUnavailableView {
-                    Label("No Favorites", systemImage: "star")
-                } description: {
-                    Text("Find the services you use in Browse and tap them to add them here.")
-                } actions: {
-                    Button("Browse Services") { selection = .browse }
-                        .buttonStyle(.borderedProminent)
-                        .foregroundStyle(Color(.systemBackground))
-                }
+                NoFavoritesView(selection: $selection)
             }
         }
     }
@@ -118,13 +128,20 @@ private struct FavoritesSummary: View {
     }
 
     private func headline(_ troubled: [Service]) -> String {
-        if store.reports.isEmpty, store.isRefreshing { return String(localized: "Checking your services") }
         switch troubled.count {
-        case 0: return String(localized: "Everything is up")
+        case 0: return untroubledHeadline
         case 1: return String(localized: "\(troubled[0].name) has problems")
         case 2: return String(localized: "\(troubled[0].name) and \(troubled[1].name) have problems")
         default: return String(localized: "\(troubled[0].name) and \(troubled.count - 1) others have problems")
         }
+    }
+
+    private var untroubledHeadline: String {
+        let states = store.favoriteServices.map(store.state)
+        if states.contains(.checking) { return String(localized: "Checking your services") }
+        if states.allSatisfy({ $0 == .unavailable }) { return String(localized: "Status unavailable") }
+        if states.contains(.unavailable) { return String(localized: "Some statuses are unavailable") }
+        return String(localized: "Everything is up")
     }
 }
 
