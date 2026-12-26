@@ -74,7 +74,7 @@ enum Parse {
         guard var text = html else { return nil }
         text = text.replacing(/<br\s*\/?>|<\/p>|<\/li>/.ignoresCase(), with: "\n")
         text = text.replacing(/<[^>]+>/, with: "")
-        for (entity, value) in ["&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#39;": "'", "&apos;": "'", "&nbsp;": " "] {
+        for (entity, value) in [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&nbsp;", " "), ("&amp;", "&")] {
             text = text.replacing(entity, with: value)
         }
         text = text.replacing(/[ \t]+/, with: " ").replacing(/\n\s*\n+/, with: "\n")
