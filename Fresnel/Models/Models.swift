@@ -28,45 +28,6 @@ struct Incident: Identifiable, Codable, Hashable, Sendable {
     var resolvedAt: Date?
     var url: URL?
     var level: StatusLevel
-    var isResolved: Bool
-
-    init(
-        id: String,
-        title: String,
-        stage: String? = nil,
-        detail: String? = nil,
-        startedAt: Date? = nil,
-        updatedAt: Date? = nil,
-        resolvedAt: Date? = nil,
-        url: URL? = nil,
-        level: StatusLevel,
-        isResolved: Bool = false
-    ) {
-        self.id = id
-        self.title = title
-        self.stage = stage
-        self.detail = detail
-        self.startedAt = startedAt
-        self.updatedAt = updatedAt
-        self.resolvedAt = resolvedAt
-        self.url = url
-        self.level = level
-        self.isResolved = isResolved
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decode(String.self, forKey: .id)
-        title = try container.decode(String.self, forKey: .title)
-        stage = try container.decodeIfPresent(String.self, forKey: .stage)
-        detail = try container.decodeIfPresent(String.self, forKey: .detail)
-        startedAt = try container.decodeIfPresent(Date.self, forKey: .startedAt)
-        updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt)
-        resolvedAt = try container.decodeIfPresent(Date.self, forKey: .resolvedAt)
-        url = try container.decodeIfPresent(URL.self, forKey: .url)
-        level = try container.decode(StatusLevel.self, forKey: .level)
-        isResolved = try container.decodeIfPresent(Bool.self, forKey: .isResolved) ?? false
-    }
 }
 
 struct Component: Identifiable, Codable, Hashable, Sendable {
@@ -78,7 +39,6 @@ struct Component: Identifiable, Codable, Hashable, Sendable {
 
 struct Report: Codable, Sendable {
     var level: StatusLevel
-    var summary: String
     var incidents: [Incident] = []
     var pastIncidents: [Incident] = []
     var components: [Component] = []
@@ -86,14 +46,12 @@ struct Report: Codable, Sendable {
 
     init(
         level: StatusLevel,
-        summary: String,
         incidents: [Incident] = [],
         pastIncidents: [Incident] = [],
         components: [Component] = [],
         fetchedAt: Date = Date()
     ) {
         self.level = level
-        self.summary = summary
         self.incidents = incidents
         self.pastIncidents = pastIncidents
         self.components = components
@@ -103,7 +61,6 @@ struct Report: Codable, Sendable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         level = try container.decode(StatusLevel.self, forKey: .level)
-        summary = try container.decode(String.self, forKey: .summary)
         incidents = try container.decodeIfPresent([Incident].self, forKey: .incidents) ?? []
         pastIncidents = try container.decodeIfPresent([Incident].self, forKey: .pastIncidents) ?? []
         components = try container.decodeIfPresent([Component].self, forKey: .components) ?? []

@@ -52,7 +52,7 @@ extension Fetcher {
         }
         let overall = level(status.overall)
         guard overall > .operational else {
-            return Report(level: .operational, summary: String(localized: "All systems operational"), components: components)
+            return Report(level: .operational, components: components)
         }
         let title = overall == .minor ? String(localized: "Degraded performance on some endpoints") : String(localized: "X is actively investigating an outage")
         let incident = Incident(
@@ -64,6 +64,6 @@ extension Fetcher {
             url: URL(string: "https://developer.x.com/status"),
             level: overall
         )
-        return Report(level: overall, summary: title, incidents: [incident], components: components)
+        return Report(level: overall, incidents: [incident], components: components)
     }
 }

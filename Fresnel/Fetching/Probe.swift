@@ -53,7 +53,7 @@ extension Fetcher {
             level = .operational
         }
         guard level > .operational else {
-            return Report(level: .operational, summary: String(localized: "Reachable"), components: components)
+            return Report(level: .operational, components: components)
         }
         let host = URL(string: endpoints.first?.url ?? "")?.host() ?? String(localized: "Service")
         let title = failed.isEmpty
@@ -67,6 +67,6 @@ extension Fetcher {
             url: nil,
             level: level
         )
-        return Report(level: level, summary: title, incidents: [incident], components: components)
+        return Report(level: level, incidents: [incident], components: components)
     }
 }

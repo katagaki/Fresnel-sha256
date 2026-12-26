@@ -42,8 +42,7 @@ extension Fetcher {
                 updatedAt: updatedDate,
                 resolvedAt: endDate,
                 url: entry.uri.flatMap { URL(string: "\(base)/\($0)") },
-                level: level,
-                isResolved: resolved
+                level: level
             )
         }
         let entries = try await json([Entry].self, "\(base)/incidents.json")
@@ -136,8 +135,7 @@ extension Fetcher {
                     updatedAt: ended ?? started,
                     resolvedAt: resolved ? (ended ?? started) : nil,
                     url: nil,
-                    level: level,
-                    isResolved: resolved
+                    level: level
                 )
                 if ongoing {
                     worst = max(worst, level)

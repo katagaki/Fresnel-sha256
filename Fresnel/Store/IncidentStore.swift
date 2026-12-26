@@ -32,16 +32,12 @@ struct IncidentArchive: Codable, Sendable {
         let now = report.fetchedAt
 
         for incident in report.incidents {
-            var active = incident
-            active.isResolved = false
-            let id = upsert(serviceID: serviceID, incident: active, fetchedAt: now)
+            let id = upsert(serviceID: serviceID, incident: incident, resolved: false, fetchedAt: now)
             seenActiveIDs.insert(id)
         }
 
         for incident in report.pastIncidents {
-            var past = incident
-            past.isResolved = true
-            let id = upsert(serviceID: serviceID, incident: past, fetchedAt: now)
+            let id = upsert(serviceID: serviceID, incident: incident, resolved: true, fetchedAt: now)
             if seenActiveIDs.contains(id), let idx = items.firstIndex(where: { $0.id == id }) {
                 items[idx].isResolved = false
                 items[idx].resolvedAt = nil
@@ -60,7 +56,7 @@ struct IncidentArchive: Codable, Sendable {
     }
 
     @discardableResult
-    private mutating func upsert(serviceID: String, incident: Incident, fetchedAt: Date) -> String {
+    private mutating func upsert(serviceID: String, incident: Incident, resolved: Bool, fetchedAt: Date) -> String {
         let normalizedTitle = Self.normalizeTitle(incident.title)
         let anchorDate = incident.startedAt ?? incident.updatedAt ?? incident.resolvedAt ?? fetchedAt
         let rawKey = Self.canonicalRawKey(for: incident, normalizedTitle: normalizedTitle, anchorDate: anchorDate)
@@ -69,13 +65,14 @@ struct IncidentArchive: Codable, Sendable {
 
         if let idx = findMatchIndex(
             serviceID: serviceID,
+            incident: incident,
             primaryID: primaryID,
             normalizedURL: normalizedURL,
             normalizedTitle: normalizedTitle,
             anchorDate: anchorDate,
-            incomingResolved: incident.isResolved
+            incomingResolved: resolved
         ) {
-            items[idx] = Self.merge(existing: items[idx], incoming: incident, fetchedAt: fetchedAt)
+            items[idx] = Self.merge(existing: items[idx], incoming: incident, resolved: resolved, fetchedAt: fetchedAt)
             return items[idx].id
         }
 
@@ -95,10 +92,10 @@ struct IncidentArchive: Codable, Sendable {
             detail: incident.detail,
             startedAt: incident.startedAt ?? incident.updatedAt,
             updatedAt: incident.updatedAt ?? incident.resolvedAt ?? incident.startedAt ?? fetchedAt,
-            resolvedAt: incident.isResolved ? (incident.resolvedAt ?? incident.updatedAt ?? fetchedAt) : nil,
+            resolvedAt: resolved ? (incident.resolvedAt ?? incident.updatedAt ?? fetchedAt) : nil,
             url: incident.url,
             level: incident.level,
-            isResolved: incident.isResolved
+            isResolved: resolved
         )
         items.append(stored)
         return stored.id
@@ -106,21 +103,28 @@ struct IncidentArchive: Codable, Sendable {
 
     private func findMatchIndex(
         serviceID: String,
+        incident: Incident,
         primaryID: String,
         normalizedURL: String?,
         normalizedTitle: String,
         anchorDate: Date,
         incomingResolved: Bool
     ) -> Int? {
-        if let idx = items.firstIndex(where: { $0.id == primaryID }) {
-            let existing = items[idx]
-            if Self.singletonIDs.contains(existing.rawID),
-               existing.isResolved,
+        if Self.singletonIDs.contains(incident.id) {
+            let latest = items.indices
+                .filter { items[$0].serviceID == serviceID && items[$0].rawID == incident.id }
+                .max { items[$0].sortDate < items[$1].sortDate }
+            guard let latest else { return nil }
+            if items[latest].isResolved,
                !incomingResolved,
-               let resolvedAt = existing.resolvedAt,
+               let resolvedAt = items[latest].resolvedAt,
                anchorDate.timeIntervalSince(resolvedAt) > 86400 {
                 return nil
             }
+            return latest
+        }
+
+        if let idx = items.firstIndex(where: { $0.id == primaryID }) {
             return idx
         }
 
@@ -131,10 +135,12 @@ struct IncidentArchive: Codable, Sendable {
         }
 
         if !normalizedTitle.isEmpty, normalizedTitle != "incident", normalizedTitle != "maintenance" {
+            let isUndated = incident.startedAt == nil && incident.updatedAt == nil && incident.resolvedAt == nil
             if let idx = items.firstIndex(where: { existing in
                 guard existing.serviceID == serviceID else { return false }
                 guard Self.normalizeTitle(existing.title) == normalizedTitle else { return false }
-                let existingAnchor = existing.startedAt ?? existing.updatedAt ?? existing.resolvedAt ?? .distantPast
+                if isUndated, !existing.isResolved { return true }
+                let existingAnchor = isUndated ? existing.sortDate : existing.startedAt ?? existing.sortDate
                 return abs(existingAnchor.timeIntervalSince(anchorDate)) <= Self.titleMatchWindow
             }) {
                 return idx
@@ -144,22 +150,14 @@ struct IncidentArchive: Codable, Sendable {
         return nil
     }
 
-    private static func merge(existing: StoredIncident, incoming: Incident, fetchedAt: Date) -> StoredIncident {
+    private static func merge(existing: StoredIncident, incoming: Incident, resolved: Bool, fetchedAt: Date) -> StoredIncident {
         let existingTime = existing.updatedAt ?? existing.resolvedAt ?? existing.startedAt ?? .distantPast
         let incomingTime = incoming.updatedAt ?? incoming.resolvedAt ?? incoming.startedAt ?? fetchedAt
-        let incomingIsNewer = incomingTime >= existingTime
+        let isReopened = existing.isResolved && !resolved
+        let incomingIsNewer = isReopened || incomingTime >= existingTime
 
         let startedCandidates = [existing.startedAt, incoming.startedAt, existing.updatedAt, incoming.updatedAt].compactMap { $0 }
         let updatedCandidates = [existing.updatedAt, incoming.updatedAt, incoming.resolvedAt].compactMap { $0 }
-
-        let resolved: Bool
-        if incomingTime > existingTime {
-            resolved = incoming.isResolved
-        } else if existingTime > incomingTime {
-            resolved = existing.isResolved || incoming.isResolved
-        } else {
-            resolved = existing.isResolved || incoming.isResolved
-        }
 
         let resolvedAt: Date?
         if resolved {
@@ -190,7 +188,7 @@ struct IncidentArchive: Codable, Sendable {
             stage: stage,
             detail: detail,
             startedAt: startedCandidates.min(),
-            updatedAt: updatedCandidates.max() ?? existingTime,
+            updatedAt: isReopened ? incomingTime : updatedCandidates.max() ?? existingTime,
             resolvedAt: resolvedAt,
             url: incoming.url ?? existing.url,
             level: level,

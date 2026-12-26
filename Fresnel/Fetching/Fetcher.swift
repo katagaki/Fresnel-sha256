@@ -92,15 +92,6 @@ enum Parse {
 extension Report {
     static func from(incidents: [Incident], pastIncidents: [Incident] = [], components: [Component] = [], floor: StatusLevel = .operational) -> Report {
         let level = max(floor, incidents.map(\.level).max() ?? .operational, components.map(\.level).max() ?? .operational)
-        let summary: String
-        if level == .operational {
-            summary = String(localized: "All systems operational")
-        } else if let first = incidents.max(by: { $0.level < $1.level }) {
-            summary = first.title
-        } else {
-            let affected = components.filter { $0.level > .operational }
-            summary = affected.count == 1 ? "\(affected[0].name): \(affected[0].level.phrase.lowercased())" : String(localized: "\(affected.count) components affected")
-        }
-        return Report(level: level, summary: summary, incidents: incidents, pastIncidents: pastIncidents, components: components)
+        return Report(level: level, incidents: incidents, pastIncidents: pastIncidents, components: components)
     }
 }

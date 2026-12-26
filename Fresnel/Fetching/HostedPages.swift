@@ -4,7 +4,6 @@ extension Fetcher {
     private struct StatuspageSummary: Decodable {
         struct Status: Decodable {
             var indicator: String
-            var description: String?
         }
         struct Item: Decodable {
             var id: String?
@@ -47,6 +46,20 @@ extension Fetcher {
         }
     }
 
+    private static func incident(from event: StatuspageSummary.Event, id: String, title: String, level: StatusLevel) -> Incident {
+        Incident(
+            id: event.id ?? id,
+            title: event.name ?? title,
+            stage: Parse.stage(event.status),
+            detail: Parse.plain(event.incident_updates?.first?.body),
+            startedAt: Parse.date(event.started_at ?? event.created_at),
+            updatedAt: Parse.date(event.updated_at ?? event.resolved_at),
+            resolvedAt: Parse.date(event.resolved_at),
+            url: event.shortlink.flatMap(URL.init(string:)),
+            level: level
+        )
+    }
+
     static func statuspage(_ host: String) async throws -> Report {
         async let summaryTask = json(StatuspageSummary.self, "https://\(host)/api/v2/summary.json")
         async let historyTask: StatuspageSummary.IncidentFeed? = try? json(StatuspageSummary.IncidentFeed.self, "https://\(host)/api/v2/incidents.json")
@@ -65,33 +78,11 @@ extension Fetcher {
             )
         }
         var incidents = (summary.incidents ?? []).enumerated().map { index, event in
-            Incident(
-                id: event.id ?? "incident-\(index)",
-                title: event.name ?? String(localized: "Incident"),
-                stage: Parse.stage(event.status),
-                detail: Parse.plain(event.incident_updates?.first?.body),
-                startedAt: Parse.date(event.started_at ?? event.created_at),
-                updatedAt: Parse.date(event.updated_at),
-                resolvedAt: Parse.date(event.resolved_at),
-                url: event.shortlink.flatMap(URL.init(string:)),
-                level: level(indicator: event.impact),
-                isResolved: false
-            )
+            incident(from: event, id: "incident-\(index)", title: String(localized: "Incident"), level: level(indicator: event.impact))
         }
         let active = (summary.scheduled_maintenances ?? []).filter { ["in_progress", "verifying"].contains($0.status ?? "") }
         incidents += active.enumerated().map { index, event in
-            Incident(
-                id: event.id ?? "maintenance-\(index)",
-                title: event.name ?? String(localized: "Maintenance"),
-                stage: Parse.stage(event.status),
-                detail: Parse.plain(event.incident_updates?.first?.body),
-                startedAt: Parse.date(event.started_at ?? event.created_at),
-                updatedAt: Parse.date(event.updated_at),
-                resolvedAt: Parse.date(event.resolved_at),
-                url: event.shortlink.flatMap(URL.init(string:)),
-                level: .maintenance,
-                isResolved: false
-            )
+            incident(from: event, id: "maintenance-\(index)", title: String(localized: "Maintenance"), level: .maintenance)
         }
         let activeIDs = Set(incidents.map(\.id))
         let resolvedStatuses: Set<String> = ["resolved", "completed", "postmortem"]
@@ -104,22 +95,10 @@ extension Fetcher {
             .prefix(20)
             .enumerated()
             .map { index, event in
-                Incident(
-                    id: event.id ?? "past-\(index)",
-                    title: event.name ?? String(localized: "Incident"),
-                    stage: Parse.stage(event.status),
-                    detail: Parse.plain(event.incident_updates?.first?.body),
-                    startedAt: Parse.date(event.started_at ?? event.created_at),
-                    updatedAt: Parse.date(event.updated_at ?? event.resolved_at),
-                    resolvedAt: Parse.date(event.resolved_at),
-                    url: event.shortlink.flatMap(URL.init(string:)),
-                    level: level(indicator: event.impact),
-                    isResolved: true
-                )
+                incident(from: event, id: "past-\(index)", title: String(localized: "Incident"), level: level(indicator: event.impact))
             }
         let overall = level(indicator: summary.status.indicator)
-        let text = incidents.max(by: { $0.level < $1.level })?.title ?? summary.status.description ?? overall.phrase
-        return Report(level: overall, summary: text, incidents: incidents, pastIncidents: pastIncidents, components: components)
+        return Report(level: overall, incidents: incidents, pastIncidents: pastIncidents, components: components)
     }
 
     static func statuspageBasic(_ host: String) async throws -> Report {
@@ -127,8 +106,7 @@ extension Fetcher {
             var status: StatuspageSummary.Status
         }
         let basic = try await json(Basic.self, "https://\(host)/api/v2/status.json")
-        let overall = level(indicator: basic.status.indicator)
-        return Report(level: overall, summary: basic.status.description ?? overall.phrase)
+        return Report(level: level(indicator: basic.status.indicator))
     }
 
     static func instatus(_ host: String) async throws -> Report {
@@ -185,7 +163,7 @@ extension Fetcher {
         default: .minor
         }
         if floor == .operational {
-            return Report(level: .operational, summary: String(localized: "All systems operational"), incidents: incidents.filter { $0.level == .maintenance })
+            return Report(level: .operational, incidents: incidents.filter { $0.level == .maintenance })
         }
         return .from(incidents: incidents, floor: floor)
     }
@@ -246,8 +224,7 @@ extension Fetcher {
                 updatedAt: ended ?? started,
                 resolvedAt: isPast ? (ended ?? started) : nil,
                 url: resource.id.flatMap { URL(string: "https://\(host)/incident/\($0)") },
-                level: attributes.report_type == "maintenance" ? .maintenance : (level == .operational ? .minor : level),
-                isResolved: !isActive
+                level: attributes.report_type == "maintenance" ? .maintenance : (level == .operational ? .minor : level)
             )
             if isActive {
                 incidents.append(item)
@@ -256,7 +233,6 @@ extension Fetcher {
             }
         }
         let overall = state(index.data.attributes?.aggregate_state)
-        let text = overall == .operational ? String(localized: "All systems operational") : incidents.first?.title ?? overall.phrase
-        return Report(level: overall, summary: text, incidents: incidents, pastIncidents: pastIncidents, components: components)
+        return Report(level: overall, incidents: incidents, pastIncidents: pastIncidents, components: components)
     }
 }

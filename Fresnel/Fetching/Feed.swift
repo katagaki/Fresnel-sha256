@@ -95,17 +95,13 @@ extension Fetcher {
                 updatedAt: date,
                 resolvedAt: active ? nil : date,
                 url: URL(string: item.link),
-                level: haystack.contains("maintenance") ? .maintenance : .minor,
-                isResolved: !active
+                level: haystack.contains("maintenance") ? .maintenance : .minor
             )
             if active {
                 incidents.append(incident)
             } else {
                 pastIncidents.append(incident)
             }
-        }
-        if incidents.isEmpty {
-            return Report(level: .operational, summary: String(localized: "No active incidents"), pastIncidents: pastIncidents)
         }
         return .from(incidents: incidents, pastIncidents: pastIncidents)
     }
