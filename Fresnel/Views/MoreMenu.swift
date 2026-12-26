@@ -5,7 +5,8 @@ struct MoreMenu: View {
 
     var body: some View {
         Menu {
-            Button("Source Code", systemImage: "chevron.left.forwardslash.chevron.right") {
+            Link(destination: URL(string: "https://github.com/katagaki/Fresnel")!) {
+                Label("Source Code", systemImage: "chevron.left.forwardslash.chevron.right")
             }
             Button("Attributions") {
                 isPresentingAttributions = true
