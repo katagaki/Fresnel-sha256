@@ -136,21 +136,6 @@ enum Category: String, CaseIterable, Identifiable, Sendable {
         case .lifestyle: String(localized: "Home, Health & Learning")
         }
     }
-
-    var symbol: String {
-        switch self {
-        case .platforms: "square.grid.2x2"
-        case .cloud: "cloud"
-        case .hosting: "server.rack"
-        case .developer: "hammer"
-        case .ai: "sparkle"
-        case .work: "briefcase"
-        case .social: "bubble.left.and.bubble.right"
-        case .payments: "creditcard"
-        case .media: "gamecontroller"
-        case .lifestyle: "house"
-        }
-    }
 }
 
 enum Source: Hashable, Sendable {
@@ -232,9 +217,9 @@ struct Service: Identifiable, Hashable, Sendable {
     let domain: String
     let source: Source
     let tint: UInt32
-    let glyph: String?
+    let glyph: String
 
-    init(_ name: String, _ category: Category, _ domain: String, _ source: Source, _ tint: UInt32, glyph: String? = nil) {
+    init(_ name: String, _ category: Category, _ domain: String, _ source: Source, _ tint: UInt32, glyph: String) {
         self.id = name.lowercased()
         self.name = name
         self.category = category
@@ -242,24 +227,5 @@ struct Service: Identifiable, Hashable, Sendable {
         self.source = source
         self.tint = tint
         self.glyph = glyph
-    }
-
-    var monogram: String {
-        switch name {
-        case "Amazon Web Services": return "aws"
-        case "Microsoft 365": return "365"
-        case "1Password": return "1P"
-        default: break
-        }
-        let words = name.split(whereSeparator: { " .-".contains($0) }).filter { $0.first?.isLetter == true || $0.first?.isNumber == true }
-        guard let first = words.first else { return "?" }
-        if words.count > 1, name.contains(" ") {
-            return String(first.prefix(1)) + String(words[1].prefix(1))
-        }
-        if first.count <= 3, first == first.uppercased() { return String(first) }
-        if let inner = first.dropFirst().first(where: { $0.isUppercase || $0.isNumber }) {
-            return String(first.prefix(1)) + String(inner)
-        }
-        return String(first.prefix(2))
     }
 }

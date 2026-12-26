@@ -57,23 +57,12 @@ struct ServiceIcon: View {
         RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
             .fill(Color(red: red, green: green, blue: blue))
             .overlay {
-                if let glyph = service.glyph {
-                    Image(glyph)
-                        .resizable()
-                        .renderingMode(.template)
-                        .scaledToFit()
-                        .foregroundStyle(ink)
-                        .frame(width: size * 0.54, height: size * 0.54)
-                } else {
-                    let monogram = service.monogram
-                    Text(monogram)
-                        .font(.system(size: size * (monogram.count > 2 ? 0.34 : 0.44), weight: .bold))
-                        .tracking(-size * 0.015)
-                        .foregroundStyle(ink)
-                        .minimumScaleFactor(0.6)
-                        .lineLimit(1)
-                        .padding(.horizontal, size * 0.08)
-                }
+                Image(service.glyph)
+                    .resizable()
+                    .renderingMode(.template)
+                    .scaledToFit()
+                    .foregroundStyle(ink)
+                    .frame(width: size * 0.54, height: size * 0.54)
             }
             .overlay {
                 RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
